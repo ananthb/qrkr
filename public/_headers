@@ -5,7 +5,7 @@
   cache-control: public, max-age=0, must-revalidate
 
 /app.js
-  cache-control: public, max-age=31536000, immutable
+  cache-control: public, max-age=3600
 
 /elm.js
-  cache-control: public, max-age=31536000, immutable
+  cache-control: public, max-age=3600
