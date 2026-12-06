@@ -10,6 +10,7 @@ type ContentKind
     | Text
     | Email
     | Phone
+    | WhatsApp
     | Sms
     | Wifi
     | VCard
@@ -40,6 +41,9 @@ kindToString kind =
 
         Phone ->
             "phone"
+
+        WhatsApp ->
+            "whatsapp"
 
         Sms ->
             "sms"
@@ -80,6 +84,9 @@ kindFromString value =
 
         "phone" ->
             Just Phone
+
+        "whatsapp" ->
+            Just WhatsApp
 
         "sms" ->
             Just Sms
@@ -126,6 +133,11 @@ fieldsFor kind =
 
         Phone ->
             [ ( "phone", "Phone number" ) ]
+
+        WhatsApp ->
+            [ ( "phone", "Phone number (with country code)" )
+            , ( "message", "Message" )
+            ]
 
         Sms ->
             [ ( "phone", "Phone number" )
@@ -218,6 +230,9 @@ payload content =
 
         Phone ->
             phonePayload content.fields
+
+        WhatsApp ->
+            whatsappPayload content.fields
 
         Sms ->
             smsPayload content.fields
@@ -405,6 +420,26 @@ smsPayload fields =
 
     else
         Ok ("SMSTO:" ++ number ++ ":" ++ field "message" fields)
+
+
+whatsappPayload : Dict String String -> Result String String
+whatsappPayload fields =
+    let
+        digits =
+            trimmedField "phone" fields
+                |> String.filter Char.isDigit
+
+        message =
+            field "message" fields
+    in
+    if digits == "" then
+        Err "Enter a phone number with country code"
+
+    else if message == "" then
+        Ok ("https://wa.me/" ++ digits)
+
+    else
+        Ok ("https://wa.me/" ++ digits ++ "?text=" ++ Url.percentEncode message)
 
 
 wifiPayload : Dict String String -> Result String String

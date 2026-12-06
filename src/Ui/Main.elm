@@ -914,6 +914,7 @@ allKinds =
     , ( Content.Text, "Text" )
     , ( Content.Email, "Email" )
     , ( Content.Phone, "Phone" )
+    , ( Content.WhatsApp, "WhatsApp" )
     , ( Content.Sms, "SMS" )
     , ( Content.Wifi, "Wi-Fi" )
     , ( Content.VCard, "vCard" )
@@ -1105,6 +1106,9 @@ placeholderFor kind key =
 
         ( Content.Sms, "message" ) ->
             "Text message"
+
+        ( Content.WhatsApp, "message" ) ->
+            "Pre-filled message"
 
         ( Content.Wifi, "ssid" ) ->
             "MyNetwork"

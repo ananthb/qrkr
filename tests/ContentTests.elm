@@ -152,12 +152,23 @@ tests =
                     , ( "amount", "-1" )
                     ]
                     |> Expect.err
+        , test "WhatsApp strips formatting and encodes optional message" <|
+            \_ ->
+                payload WhatsApp
+                    [ ( "phone", "+1 (555) 010-0123" )
+                    , ( "message", "Hi & welcome!" )
+                    ]
+                    |> Expect.equal (Ok "https://wa.me/15550100123?text=Hi%20%26%20welcome!")
+        , test "WhatsApp rejects missing digits" <|
+            \_ ->
+                payload WhatsApp [ ( "phone", "+++" ) ]
+                    |> Expect.err
         , test "kind strings round trip" <|
             \_ ->
-                [ Url, Text, Email, Phone, Sms, Wifi, VCard, MeCard, Geo, Event, Bitcoin, Solana ]
+                [ Url, Text, Email, Phone, WhatsApp, Sms, Wifi, VCard, MeCard, Geo, Event, Bitcoin, Solana ]
                     |> List.map (Content.kindToString >> Content.kindFromString)
                     |> Expect.equal
-                        [ Just Url, Just Text, Just Email, Just Phone, Just Sms, Just Wifi, Just VCard, Just MeCard, Just Geo, Just Event, Just Bitcoin, Just Solana ]
+                        [ Just Url, Just Text, Just Email, Just Phone, Just WhatsApp, Just Sms, Just Wifi, Just VCard, Just MeCard, Just Geo, Just Event, Just Bitcoin, Just Solana ]
         ]
 
 
