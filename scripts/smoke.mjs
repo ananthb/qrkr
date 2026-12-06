@@ -470,6 +470,7 @@ function assertValidPng(bytes, label) {
     ["/index.html", "text/html; charset=utf-8", "no-cache"],
     ["/styles.css", "text/css; charset=utf-8", "public, max-age=3600"],
     ["/favicon.svg", "image/svg+xml; charset=utf-8", "public, max-age=3600"],
+    ["/site.webmanifest", "application/manifest+json; charset=utf-8", "public, max-age=3600"],
     ["/elm.js", "application/javascript; charset=utf-8", "public, max-age=3600"],
     ["/app.js", "application/javascript; charset=utf-8", "public, max-age=3600"],
   ];
@@ -480,6 +481,34 @@ function assertValidPng(bytes, label) {
     assert.equal(res.headers.get("cache-control"), cacheControl, `${route} cache-control`);
     const body = await res.text();
     assert.ok(body.length > 0, `${route} should have non-empty body`);
+    if (route === "/site.webmanifest") {
+      const manifest = JSON.parse(body);
+      assert.equal(manifest.short_name, "qrkr");
+      assert.ok(Array.isArray(manifest.icons) && manifest.icons.length >= 2);
+    }
+  }
+
+  // Binary PNG static assets
+  const expectedPngAssets = [
+    "/favicon-32x32.png",
+    "/apple-touch-icon.png",
+    "/favicon-192x192.png",
+    "/favicon-512x512.png",
+    "/og-image.png",
+  ];
+  for (const route of expectedPngAssets) {
+    const res = await releaseWorker.fetch(new Request(`https://qrkr.example${route}`), {});
+    assert.equal(res.status, 200, `${route} should return 200`);
+    assert.equal(res.headers.get("content-type"), "image/png", `${route} content-type`);
+    assert.equal(res.headers.get("cache-control"), "public, max-age=3600", `${route} cache-control`);
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    assertValidPng(bytes, `embedded ${route}`);
+    if (route === "/og-image.png") {
+      assert.ok(
+        bytes.length < 300 * 1024,
+        `embedded /og-image.png must be < 300 KB, got ${bytes.length} bytes`,
+      );
+    }
   }
 
   // Unknown path -> 404

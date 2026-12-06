@@ -638,7 +638,7 @@ viewHeader =
     Html.header [ Attr.class "app-header" ]
         [ Html.div [ Attr.class "brand" ]
             [ Html.h1 [] [ Html.text "qrkr" ]
-            , Html.p [ Attr.class "tagline" ] [ Html.text "Self-hosted QR codes, without the tracking." ]
+            , Html.p [ Attr.class "tagline" ] [ Html.text "QR codes, without the tracking." ]
             ]
         , Html.button
             [ Attr.type_ "button"

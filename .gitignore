@@ -7,3 +7,6 @@ elm-stuff/
 *.log
 public/app.js
 public/elm.js
+public/favicon-*.png
+public/apple-touch-icon.png
+public/og-image.png

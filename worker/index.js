@@ -298,7 +298,14 @@ function serveEmbeddedAsset(request, url, assets) {
       },
     });
   }
-  return new Response(request.method === "HEAD" ? null : asset.body, {
+  let body = null;
+  if (request.method !== "HEAD") {
+    body =
+      asset.base64 != null
+        ? Uint8Array.from(atob(asset.base64), (c) => c.charCodeAt(0))
+        : asset.body;
+  }
+  return new Response(body, {
     status: 200,
     headers: {
       "content-type": asset.contentType,

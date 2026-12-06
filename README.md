@@ -1,6 +1,6 @@
 # qrkr
 
-A self-hosted QR code generator: an Elm web app and SVG/PNG image API served by one Cloudflare Worker.
+A customizable QR code generator: an Elm web app and SVG/PNG image API served by one Cloudflare Worker.
 
 ## Features
 
