@@ -136,25 +136,32 @@ init rawFlags url key =
             Decode.decodeValue flagsDecoder rawFlags
                 |> Result.withDefault { origin = "", saved = Nothing }
 
-        ( content, design ) =
+        ( content, design, initCmd ) =
             case parseRoute url of
-                Just routeState ->
-                    routeState
+                Just ( routeContent, routeDesign ) ->
+                    ( routeContent, routeDesign, Cmd.none )
 
                 Nothing ->
-                    case flags.saved of
-                        Just saved ->
-                            ( saved.content, saved.design )
+                    let
+                        ( resolvedContent, resolvedDesign ) =
+                            case flags.saved of
+                                Just saved ->
+                                    ( saved.content, saved.design )
 
-                        Nothing ->
-                            ( defaultContent, Design.default )
+                                Nothing ->
+                                    ( defaultContent, Design.default )
+
+                        redirectUrl =
+                            modelToUrl resolvedContent resolvedDesign
+                    in
+                    ( resolvedContent, resolvedDesign, Nav.replaceUrl key redirectUrl )
 
         ( logoName, logoUrlInput ) =
             logoUiState design
     in
     ( { key = key
       , origin = flags.origin
-      , currentUrl = urlPathAndQuery url
+      , currentUrl = modelToUrl content design
       , content = content
       , design = design
       , activeTab = StyleTab
@@ -162,7 +169,7 @@ init rawFlags url key =
       , logoUrlInput = logoUrlInput
       , copied = Nothing
       }
-    , Cmd.none
+    , initCmd
     )
 
 
@@ -333,58 +340,43 @@ modelToUrl content design =
         designQuery =
             designQueryForUrl design
 
-        urlFieldVal =
-            Dict.get "url" content.fields |> Maybe.withDefault ""
+        contentParams =
+            Content.fieldsFor content.kind
+                |> List.filterMap
+                    (\( key, _ ) ->
+                        case Dict.get key content.fields of
+                            Just value ->
+                                if value == "" then
+                                    Nothing
 
-        isCleanRoot =
-            content.kind
-                == Content.Url
-                && designQuery
-                == ""
-                && (urlFieldVal == "https://example.com" || urlFieldVal == "")
+                                else if content.kind == Content.Wifi && key == "hidden" && value == "false" then
+                                    Nothing
+
+                                else if content.kind == Content.Wifi && key == "encryption" && value == "WPA" then
+                                    Nothing
+
+                                else
+                                    Just ("c_" ++ Url.percentEncode key ++ "=" ++ Url.percentEncode value)
+
+                            Nothing ->
+                                Nothing
+                    )
+
+        queryParts =
+            if designQuery == "" then
+                contentParams
+
+            else
+                contentParams ++ [ designQuery ]
+
+        path =
+            "/" ++ Content.kindToString content.kind
     in
-    if isCleanRoot then
-        "/"
+    if List.isEmpty queryParts then
+        path
 
     else
-        let
-            contentParams =
-                Content.fieldsFor content.kind
-                    |> List.filterMap
-                        (\( key, _ ) ->
-                            case Dict.get key content.fields of
-                                Just value ->
-                                    if value == "" then
-                                        Nothing
-
-                                    else if content.kind == Content.Wifi && key == "hidden" && value == "false" then
-                                        Nothing
-
-                                    else if content.kind == Content.Wifi && key == "encryption" && value == "WPA" then
-                                        Nothing
-
-                                    else
-                                        Just ("c_" ++ Url.percentEncode key ++ "=" ++ Url.percentEncode value)
-
-                                Nothing ->
-                                    Nothing
-                        )
-
-            queryParts =
-                if designQuery == "" then
-                    contentParams
-
-                else
-                    contentParams ++ [ designQuery ]
-
-            path =
-                "/" ++ Content.kindToString content.kind
-        in
-        if List.isEmpty queryParts then
-            path
-
-        else
-            path ++ "?" ++ String.join "&" queryParts
+        path ++ "?" ++ String.join "&" queryParts
 
 
 parseQueryDict : String -> Dict String String
@@ -458,9 +450,12 @@ applyQueryContent query baseContent =
 resetModel : Model -> ( Model, Cmd Msg )
 resetModel model =
     let
+        defaultUrl =
+            modelToUrl defaultContent Design.default
+
         nextModel =
             { model
-                | currentUrl = "/"
+                | currentUrl = defaultUrl
                 , content = defaultContent
                 , design = Design.default
                 , activeTab = StyleTab
@@ -469,7 +464,12 @@ resetModel model =
                 , copied = Nothing
             }
     in
-    ( nextModel, saveSettings (encodeSettings nextModel) )
+    ( nextModel
+    , Cmd.batch
+        [ saveSettings (encodeSettings nextModel)
+        , Nav.replaceUrl nextModel.key defaultUrl
+        ]
+    )
 
 
 update : Msg -> Model -> ( Model, Cmd Msg )
@@ -514,7 +514,7 @@ update msg model =
         UrlRequested urlRequest ->
             case urlRequest of
                 Browser.Internal url ->
-                    if isRootUrl url && urlPathAndQuery url == model.currentUrl then
+                    if isRootUrl url then
                         resetModel model
 
                     else
