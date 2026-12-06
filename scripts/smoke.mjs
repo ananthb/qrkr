@@ -487,7 +487,19 @@ function assertValidPng(bytes, label) {
   assert.equal(unknownRes.status, 404);
 }
 
-// 6. Verify dist/worker.mjs & dist/resvg.wasm if release bundle exists
+// 6. Verify public/elm.js executes cleanly in browser-like global scope
+{
+  const vm = await import("node:vm");
+  const rootDir = path.resolve(import.meta.dirname, "..");
+  const elmUiCode = fs.readFileSync(path.join(rootDir, "public/elm.js"), "utf8");
+  const sandbox = { console, setTimeout, clearTimeout };
+  sandbox.globalThis = sandbox;
+  sandbox.window = sandbox;
+  vm.runInNewContext(elmUiCode, sandbox);
+  assert.equal(typeof sandbox.Elm?.Ui?.Main?.init, "function", "public/elm.js must expose Elm.Ui.Main.init");
+}
+
+// 7. Verify dist/worker.mjs & dist/resvg.wasm if release bundle exists
 {
   const rootDir = path.resolve(import.meta.dirname, "..");
   const distWorkerPath = path.join(rootDir, "dist/worker.mjs");

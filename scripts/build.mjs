@@ -68,8 +68,15 @@ async function buildUi() {
     "--output=build/elm-ui.raw.js",
     "--optimize",
   ]);
+  const rawUiPath = path.join(root, "build/elm-ui.raw.js");
+  const rawUi = fs.readFileSync(rawUiPath, "utf8").trimEnd();
+  const uiMarker = "}(this));";
+  if (!rawUi.endsWith(uiMarker)) {
+    throw new Error("Elm UI output does not end with the expected marker");
+  }
+  fs.writeFileSync(rawUiPath, `${rawUi.slice(0, -uiMarker.length)}}(globalThis));\n`);
   await esbuild.build({
-    entryPoints: [path.join(root, "build/elm-ui.raw.js")],
+    entryPoints: [rawUiPath],
     minify: true,
     outfile: path.join(root, "public/elm.js"),
   });
