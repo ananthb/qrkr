@@ -492,9 +492,31 @@ a:focus-visible {
 
 .preview-header {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
+}
+
+.preview-header-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.preview-toggle-btn {
+  display: none;
+}
+
+.preview-stage-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: default;
+  pointer-events: none;
 }
 
 .dimensions-badge {
@@ -675,7 +697,83 @@ a:focus-visible {
   }
 
   .preview-panel {
-    position: static;
+    order: -1;
+    position: sticky;
+    top: 0.5rem;
+    z-index: 20;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.12);
+  }
+
+  .preview-toggle-btn {
+    display: inline-flex;
+  }
+
+  .preview-stage-btn {
+    cursor: pointer;
+    pointer-events: auto;
+  }
+
+  .preview-panel:not(.is-expanded) {
+    padding: 0.7rem 0.85rem;
+  }
+
+  .preview-panel:not(.is-expanded) .preview-header {
+    margin-bottom: 0.5rem;
+  }
+
+  .preview-panel:not(.is-expanded) .preview-header .section-title {
+    margin-bottom: 0;
+    font-size: 0.85rem;
+  }
+
+  .preview-panel:not(.is-expanded) .preview-body {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 0.65rem 0.75rem;
+  }
+
+  .preview-panel:not(.is-expanded) .preview-stage {
+    width: 5.5rem;
+    height: 5.5rem;
+    padding: 0.3rem;
+  }
+
+  .preview-panel:not(.is-expanded) .qr-preview {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
+  .preview-panel:not(.is-expanded) .export-actions {
+    gap: 0.4rem;
+  }
+
+  .preview-panel:not(.is-expanded) .export-actions .btn {
+    padding: 0.42rem 0.5rem;
+    font-size: 0.78rem;
+  }
+
+  .preview-panel:not(.is-expanded) .banner-warning,
+  .preview-panel:not(.is-expanded) .copy-status {
+    grid-column: 1 / -1;
+    padding: 0.45rem 0.65rem;
+    font-size: 0.78rem;
+  }
+
+  .preview-panel:not(.is-expanded) .preview-placeholder {
+    padding: 0.25rem 0;
+  }
+
+  .preview-panel.is-expanded .preview-header .section-title {
+    margin-bottom: 0;
+  }
+
+  .preview-panel.is-expanded .preview-header {
+    margin-bottom: 0.75rem;
+  }
+
+  .preview-panel.is-expanded .qr-preview {
+    max-width: 18rem;
   }
 }
 

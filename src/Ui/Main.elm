@@ -51,6 +51,7 @@ type alias Model =
     , logoName : Maybe String
     , logoUrlInput : String
     , copied : Maybe CopiedKind
+    , previewExpanded : Bool
     }
 
 
@@ -92,6 +93,7 @@ type Msg
     | DownloadPng { svg : String, width : Int, height : Int }
     | CopySvg String
     | CopyApiUrl String Bool
+    | TogglePreviewExpanded
 
 
 main : Program Decode.Value Model Msg
@@ -168,6 +170,7 @@ init rawFlags url key =
       , logoName = logoName
       , logoUrlInput = logoUrlInput
       , copied = Nothing
+      , previewExpanded = False
       }
     , initCmd
     )
@@ -462,6 +465,7 @@ resetModel model =
                 , logoName = Nothing
                 , logoUrlInput = ""
                 , copied = Nothing
+                , previewExpanded = False
             }
     in
     ( nextModel
@@ -781,6 +785,9 @@ update msg model =
 
         CopyApiUrl url omittedInlineLogo ->
             ( { model | copied = Just (CopiedUrl omittedInlineLogo) }, copyText url )
+
+        TogglePreviewExpanded ->
+            ( { model | previewExpanded = not model.previewExpanded }, Cmd.none )
 
 
 type alias LoadedLogo =
@@ -1478,87 +1485,137 @@ viewPreviewPanel model payloadResult =
 
         hasLowContrast =
             Design.contrastWarning canonicalDesign
+
+        renderedResult =
+            payloadResult
+                |> Result.andThen
+                    (\payload ->
+                        Qrkr.Svg.render { data = payload, design = model.design }
+                            |> Result.map (\rendered -> ( payload, rendered ))
+                    )
+
+        toggleLabel =
+            if model.previewExpanded then
+                "Minimize"
+
+            else
+                "Expand"
     in
-    Html.aside [ Attr.class "card preview-panel" ]
+    Html.aside
+        [ Attr.classList
+            [ ( "card", True )
+            , ( "preview-panel", True )
+            , ( "is-expanded", model.previewExpanded )
+            ]
+        ]
         [ Html.div [ Attr.class "preview-header" ]
             [ Html.h2 [ Attr.class "section-title" ] [ Html.text "Preview" ]
-            , case payloadResult |> Result.andThen (\p -> Qrkr.Svg.render { data = p, design = model.design }) of
-                Ok rendered ->
-                    Html.span [ Attr.class "dimensions-badge" ]
-                        [ Html.text (String.fromInt rendered.width ++ " × " ++ String.fromInt rendered.height ++ " px") ]
+            , Html.div [ Attr.class "preview-header-meta" ]
+                [ case renderedResult of
+                    Ok ( _, rendered ) ->
+                        Html.span [ Attr.class "dimensions-badge" ]
+                            [ Html.text (String.fromInt rendered.width ++ " × " ++ String.fromInt rendered.height ++ " px") ]
 
-                Err _ ->
-                    Html.text ""
+                    Err _ ->
+                        Html.text ""
+                , Html.button
+                    [ Attr.type_ "button"
+                    , Attr.class "btn btn-ghost btn-sm preview-toggle-btn"
+                    , Attr.attribute "aria-expanded"
+                        (if model.previewExpanded then
+                            "true"
+
+                         else
+                            "false"
+                        )
+                    , Events.onClick TogglePreviewExpanded
+                    ]
+                    [ Html.text toggleLabel ]
+                ]
             ]
-        , case payloadResult of
+        , case renderedResult of
             Err err ->
                 Html.div [ Attr.class "preview-placeholder" ]
                     [ Html.p [ Attr.class "banner banner-error" ] [ Html.text err ] ]
 
-            Ok payload ->
-                case Qrkr.Svg.render { data = payload, design = model.design } of
-                    Err err ->
-                        Html.div [ Attr.class "preview-placeholder" ]
-                            [ Html.p [ Attr.class "banner banner-error" ] [ Html.text err ] ]
+            Ok ( payload, rendered ) ->
+                let
+                    svgDataUri =
+                        "data:image/svg+xml;charset=utf-8," ++ Url.percentEncode rendered.svg
 
-                    Ok rendered ->
-                        let
-                            svgDataUri =
-                                "data:image/svg+xml;charset=utf-8," ++ Url.percentEncode rendered.svg
-
-                            ( apiUrl, omittedInlineLogo ) =
-                                buildApiUrl model.origin payload model.design
-                        in
-                        Html.div [ Attr.class "preview-body" ]
-                            [ Html.div
-                                [ Attr.classList
-                                    [ ( "preview-stage", True )
-                                    , ( "checkerboard", model.design.bgTransparent )
-                                    ]
-                                ]
-                                [ Html.img
-                                    [ Attr.class "qr-preview"
-                                    , Attr.width rendered.width
-                                    , Attr.height rendered.height
-                                    , Attr.alt "QR code preview"
-                                    , Attr.src svgDataUri
-                                    ]
-                                    []
-                                ]
-                            , if hasLowContrast then
-                                Html.p [ Attr.class "banner banner-warning", Attr.attribute "role" "status" ]
-                                    [ Html.text "Low contrast between foreground and background colors may make this QR code hard to scan." ]
-
-                              else
-                                Html.text ""
-                            , Html.div [ Attr.class "export-actions" ]
-                                [ Html.a
-                                    [ Attr.class "btn btn-primary"
-                                    , Attr.download "qrkr.svg"
-                                    , Attr.href svgDataUri
-                                    ]
-                                    [ Html.text "Download SVG" ]
-                                , Html.button
-                                    [ Attr.type_ "button"
-                                    , Attr.class "btn btn-primary"
-                                    , Events.onClick (DownloadPng rendered)
-                                    ]
-                                    [ Html.text "Download PNG" ]
-                                , Html.button
-                                    [ Attr.type_ "button"
-                                    , Attr.class "btn"
-                                    , Events.onClick (CopySvg rendered.svg)
-                                    ]
-                                    [ Html.text "Copy SVG" ]
-                                , Html.button
-                                    [ Attr.type_ "button"
-                                    , Attr.class "btn"
-                                    , Events.onClick (CopyApiUrl apiUrl omittedInlineLogo)
-                                    ]
-                                    [ Html.text "Copy API URL" ]
-                                ]
-                            , viewCopiedNotice model.copied
+                    ( apiUrl, omittedInlineLogo ) =
+                        buildApiUrl model.origin payload model.design
+                in
+                Html.div [ Attr.class "preview-body" ]
+                    [ Html.div
+                        [ Attr.classList
+                            [ ( "preview-stage", True )
+                            , ( "checkerboard", model.design.bgTransparent )
                             ]
+                        ]
+                        [ Html.button
+                            [ Attr.type_ "button"
+                            , Attr.class "preview-stage-btn"
+                            , Attr.attribute "aria-label"
+                                (if model.previewExpanded then
+                                    "Minimize QR preview"
+
+                                 else
+                                    "Expand QR preview"
+                                )
+                            , Attr.attribute "aria-expanded"
+                                (if model.previewExpanded then
+                                    "true"
+
+                                 else
+                                    "false"
+                                )
+                            , Events.onClick TogglePreviewExpanded
+                            ]
+                            [ Html.img
+                                [ Attr.class "qr-preview"
+                                , Attr.width rendered.width
+                                , Attr.height rendered.height
+                                , Attr.alt "QR code preview"
+                                , Attr.src svgDataUri
+                                ]
+                                []
+                            ]
+                        ]
+                    , if hasLowContrast then
+                        Html.p [ Attr.class "banner banner-warning", Attr.attribute "role" "status" ]
+                            [ Html.text "Low contrast between foreground and background colors may make this QR code hard to scan." ]
+
+                      else
+                        Html.text ""
+                    , Html.div [ Attr.class "export-actions" ]
+                        [ Html.a
+                            [ Attr.class "btn btn-primary"
+                            , Attr.download "qrkr.svg"
+                            , Attr.href svgDataUri
+                            ]
+                            [ Html.text "Download SVG" ]
+                        , Html.button
+                            [ Attr.type_ "button"
+                            , Attr.class "btn btn-primary"
+                            , Events.onClick (DownloadPng rendered)
+                            ]
+                            [ Html.text "Download PNG" ]
+                        , Html.button
+                            [ Attr.type_ "button"
+                            , Attr.class "btn"
+                            , Events.onClick (CopySvg rendered.svg)
+                            ]
+                            [ Html.text "Copy SVG" ]
+                        , Html.button
+                            [ Attr.type_ "button"
+                            , Attr.class "btn"
+                            , Events.onClick (CopyApiUrl apiUrl omittedInlineLogo)
+                            ]
+                            [ Html.text "Copy API URL" ]
+                        ]
+                    , viewCopiedNotice model.copied
+                    ]
         ]
 
 
