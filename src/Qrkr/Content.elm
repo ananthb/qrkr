@@ -17,6 +17,7 @@ type ContentKind
     | Geo
     | Event
     | Bitcoin
+    | Solana
 
 
 type alias Content =
@@ -61,6 +62,9 @@ kindToString kind =
         Bitcoin ->
             "bitcoin"
 
+        Solana ->
+            "solana"
+
 
 kindFromString : String -> Maybe ContentKind
 kindFromString value =
@@ -97,6 +101,9 @@ kindFromString value =
 
         "bitcoin" ->
             Just Bitcoin
+
+        "solana" ->
+            Just Solana
 
         _ ->
             Nothing
@@ -187,6 +194,15 @@ fieldsFor kind =
             , ( "label", "Label" )
             ]
 
+        Solana ->
+            [ ( "address", "Recipient address" )
+            , ( "amount", "Amount" )
+            , ( "splToken", "SPL token mint" )
+            , ( "label", "Label" )
+            , ( "message", "Message" )
+            , ( "memo", "Memo" )
+            ]
+
 
 payload : Content -> Result String String
 payload content =
@@ -223,6 +239,9 @@ payload content =
 
         Bitcoin ->
             bitcoinPayload content.fields
+
+        Solana ->
+            solanaPayload content.fields
 
 
 field : String -> Dict String String -> String
@@ -754,4 +773,80 @@ bitcoinPayload fields =
 
                     else
                         Ok ("bitcoin:" ++ address ++ "?" ++ query)
+               )
+
+
+solanaPayload : Dict String String -> Result String String
+solanaPayload fields =
+    let
+        address =
+            trimmedField "address" fields
+
+        amount =
+            trimmedField "amount" fields
+
+        splToken =
+            trimmedField "splToken" fields
+
+        label =
+            field "label" fields
+
+        message =
+            field "message" fields
+
+        memo =
+            field "memo" fields
+
+        amountValid =
+            case ( amount == "", String.toFloat amount ) of
+                ( True, _ ) ->
+                    True
+
+                ( False, Just n ) ->
+                    n >= 0
+
+                ( False, Nothing ) ->
+                    False
+    in
+    if address == "" then
+        Err "Enter a Solana recipient address"
+
+    else if not amountValid then
+        Err "Enter a valid Solana amount"
+
+    else
+        [ if amount == "" then
+            Nothing
+
+          else
+            Just ("amount=" ++ amount)
+        , if splToken == "" then
+            Nothing
+
+          else
+            Just ("spl-token=" ++ Url.percentEncode splToken)
+        , if label == "" then
+            Nothing
+
+          else
+            Just ("label=" ++ Url.percentEncode label)
+        , if message == "" then
+            Nothing
+
+          else
+            Just ("message=" ++ Url.percentEncode message)
+        , if memo == "" then
+            Nothing
+
+          else
+            Just ("memo=" ++ Url.percentEncode memo)
+        ]
+            |> List.filterMap identity
+            |> String.join "&"
+            |> (\query ->
+                    if query == "" then
+                        Ok ("solana:" ++ address)
+
+                    else
+                        Ok ("solana:" ++ address ++ "?" ++ query)
                )

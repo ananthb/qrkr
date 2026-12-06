@@ -692,6 +692,7 @@ allKinds =
     , ( Content.Geo, "Geo" )
     , ( Content.Event, "Event" )
     , ( Content.Bitcoin, "Bitcoin" )
+    , ( Content.Solana, "Solana" )
     ]
 
 
@@ -888,6 +889,24 @@ placeholderFor kind key =
 
         ( Content.Bitcoin, "label" ) ->
             "Donation"
+
+        ( Content.Solana, "address" ) ->
+            "Recipient Solana address"
+
+        ( Content.Solana, "amount" ) ->
+            "0.5"
+
+        ( Content.Solana, "splToken" ) ->
+            "Optional SPL token mint address"
+
+        ( Content.Solana, "label" ) ->
+            "Store or recipient name"
+
+        ( Content.Solana, "message" ) ->
+            "Payment note"
+
+        ( Content.Solana, "memo" ) ->
+            "On-chain memo"
 
         ( Content.MeCard, "birthday" ) ->
             "YYYYMMDD"

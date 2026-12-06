@@ -133,12 +133,31 @@ tests =
                     , ( "label", "Coffee & cake" )
                     ]
                     |> Expect.equal (Ok "bitcoin:bc1qexample?amount=0.001&label=Coffee%20%26%20cake")
+        , test "Solana encodes Solana Pay URI with optional parameters" <|
+            \_ ->
+                payload Solana
+                    [ ( "address", "mvines9iiHiQTysrwkJjGf2gb9Ex9jXJX8ns3qwf2kN" )
+                    , ( "amount", "1.5" )
+                    , ( "splToken", "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v" )
+                    , ( "label", "Coffee shop" )
+                    , ( "message", "Thanks!" )
+                    , ( "memo", "Order #42" )
+                    ]
+                    |> Expect.equal
+                        (Ok "solana:mvines9iiHiQTysrwkJjGf2gb9Ex9jXJX8ns3qwf2kN?amount=1.5&spl-token=EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v&label=Coffee%20shop&message=Thanks!&memo=Order%20%2342")
+        , test "Solana rejects negative amounts" <|
+            \_ ->
+                payload Solana
+                    [ ( "address", "mvines9iiHiQTysrwkJjGf2gb9Ex9jXJX8ns3qwf2kN" )
+                    , ( "amount", "-1" )
+                    ]
+                    |> Expect.err
         , test "kind strings round trip" <|
             \_ ->
-                [ Url, Text, Email, Phone, Sms, Wifi, VCard, MeCard, Geo, Event, Bitcoin ]
+                [ Url, Text, Email, Phone, Sms, Wifi, VCard, MeCard, Geo, Event, Bitcoin, Solana ]
                     |> List.map (Content.kindToString >> Content.kindFromString)
                     |> Expect.equal
-                        [ Just Url, Just Text, Just Email, Just Phone, Just Sms, Just Wifi, Just VCard, Just MeCard, Just Geo, Just Event, Just Bitcoin ]
+                        [ Just Url, Just Text, Just Email, Just Phone, Just Sms, Just Wifi, Just VCard, Just MeCard, Just Geo, Just Event, Just Bitcoin, Just Solana ]
         ]
 
 
