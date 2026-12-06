@@ -15,7 +15,7 @@ A customizable QR code generator: an Elm web app and SVG/PNG image API served by
 
 ## Development
 
-Use Node.js 22 and npm. Elm 0.19.2, Elm Test, Elm Format, esbuild, `@resvg/resvg-wasm`, and Wrangler are installed as project dependencies.
+Use Node.js 26 and npm. Elm 0.19.2, Elm Test, Elm Format, esbuild, `@resvg/resvg-wasm`, and Wrangler are installed as project dependencies.
 
 ```sh
 npm ci
