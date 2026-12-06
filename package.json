@@ -23,7 +23,7 @@
     "elm": "0.19.2-0",
     "elm-format": "0.8.8",
     "elm-test": "0.19.2-1",
-    "esbuild": "^0.25.0",
+    "esbuild": "^0.28.0",
     "qrcode-generator": "2.0.4",
     "wrangler": "^4.0.0"
   },
