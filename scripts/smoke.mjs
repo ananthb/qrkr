@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import ElmDefault, { Elm } from "../build/elm-worker.mjs";
-import worker from "../worker/index.js";
+import embeddedAssets from "../build/embedded-assets.mjs";
+import worker, { createWorker } from "../worker/index.js";
 
 assert.equal(ElmDefault, Elm, "default and named Elm exports must agree");
 
@@ -428,4 +431,78 @@ function assertValidPng(bytes, label) {
   assert.deepEqual(bytes4, bytes1);
 }
 
-console.log("Elm worker module, PNG rasterization, canonical caching, and HTTP API smoke tests passed");
+// 5. Embedded static assets fallback tests (no env.ASSETS)
+{
+  // Default dev worker with no ASSETS returns 404 for unknown paths
+  const devUnknown = await worker.fetch(new Request("https://qrkr.example/unknown"), {});
+  assert.equal(devUnknown.status, 404);
+
+  const releaseWorker = createWorker(embeddedAssets);
+
+  // GET / -> 200 text/html with no-cache
+  const rootRes = await releaseWorker.fetch(new Request("https://qrkr.example/"), {});
+  assert.equal(rootRes.status, 200);
+  assert.equal(rootRes.headers.get("content-type"), "text/html; charset=utf-8");
+  assert.equal(rootRes.headers.get("cache-control"), "no-cache");
+  assert.equal(rootRes.headers.get("x-content-type-options"), "nosniff");
+  const html = await rootRes.text();
+  assert.match(html, /<!doctype html>/i);
+  assert.ok(html.includes("<title>qrkr"));
+
+  // HEAD / -> 200 empty body
+  const headRes = await releaseWorker.fetch(
+    new Request("https://qrkr.example/", { method: "HEAD" }),
+    {},
+  );
+  assert.equal(headRes.status, 200);
+  assert.equal(headRes.headers.get("content-type"), "text/html; charset=utf-8");
+  assert.equal(await headRes.text(), "");
+
+  // POST / -> 405
+  const postRes = await releaseWorker.fetch(
+    new Request("https://qrkr.example/", { method: "POST" }),
+    {},
+  );
+  assert.equal(postRes.status, 405);
+
+  // Static asset routes & headers
+  const expectedAssets = [
+    ["/index.html", "text/html; charset=utf-8", "no-cache"],
+    ["/styles.css", "text/css; charset=utf-8", "public, max-age=3600"],
+    ["/favicon.svg", "image/svg+xml; charset=utf-8", "public, max-age=3600"],
+    ["/elm.js", "application/javascript; charset=utf-8", "public, max-age=3600"],
+    ["/app.js", "application/javascript; charset=utf-8", "public, max-age=3600"],
+  ];
+  for (const [route, contentType, cacheControl] of expectedAssets) {
+    const res = await releaseWorker.fetch(new Request(`https://qrkr.example${route}`), {});
+    assert.equal(res.status, 200, `${route} should return 200`);
+    assert.equal(res.headers.get("content-type"), contentType, `${route} content-type`);
+    assert.equal(res.headers.get("cache-control"), cacheControl, `${route} cache-control`);
+    const body = await res.text();
+    assert.ok(body.length > 0, `${route} should have non-empty body`);
+  }
+
+  // Unknown path -> 404
+  const unknownRes = await releaseWorker.fetch(new Request("https://qrkr.example/unknown"), {});
+  assert.equal(unknownRes.status, 404);
+}
+
+// 6. Verify dist/worker.mjs & dist/resvg.wasm if release bundle exists
+{
+  const rootDir = path.resolve(import.meta.dirname, "..");
+  const distWorkerPath = path.join(rootDir, "dist/worker.mjs");
+  const distWasmPath = path.join(rootDir, "dist/resvg.wasm");
+  if (fs.existsSync(distWorkerPath)) {
+    const code = fs.readFileSync(distWorkerPath, "utf8");
+    assert.ok(!/["']node:/.test(code), "dist/worker.mjs must not contain node: imports");
+    assert.match(code, /from\s*["']\.\/resvg\.wasm["']/, "dist/worker.mjs must import ./resvg.wasm");
+    const wasm = fs.readFileSync(distWasmPath);
+    assert.deepEqual(
+      wasm.subarray(0, 4),
+      Buffer.from([0x00, 0x61, 0x73, 0x6d]),
+      "dist/resvg.wasm must be a valid WebAssembly binary",
+    );
+  }
+}
+
+console.log("Elm worker module, PNG rasterization, canonical caching, embedded assets, and HTTP API smoke tests passed");

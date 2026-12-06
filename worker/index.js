@@ -1,4 +1,5 @@
 import Elm from "../build/elm-worker.mjs";
+import embeddedAssets from "./assets.js";
 import { rasterizeSvgToPng } from "./raster.js";
 
 const IMMUTABLE_CACHE_CONTROL = "public, max-age=31536000, immutable";
@@ -279,32 +280,68 @@ async function handlePostQr(request, url) {
   });
 }
 
-export default {
-  async fetch(request, env, ctx) {
-    const url = new URL(request.url);
+function serveEmbeddedAsset(request, url, assets) {
+  const key = url.pathname === "/" ? "/index.html" : url.pathname;
+  const asset = Object.hasOwn(assets, key) ? assets[key] : null;
+  if (!asset) {
+    return new Response("Not Found", {
+      status: 404,
+      headers: { "content-type": "text/plain; charset=utf-8" },
+    });
+  }
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return new Response("Method Not Allowed", {
+      status: 405,
+      headers: {
+        "content-type": "text/plain; charset=utf-8",
+        allow: "GET, HEAD",
+      },
+    });
+  }
+  return new Response(request.method === "HEAD" ? null : asset.body, {
+    status: 200,
+    headers: {
+      "content-type": asset.contentType,
+      "cache-control": asset.cacheControl,
+      "x-content-type-options": "nosniff",
+    },
+  });
+}
 
-    if (request.method === "OPTIONS" && url.pathname.startsWith("/api/")) {
-      return new Response(null, { status: 204, headers: CORS_HEADERS });
-    }
+export function createWorker(assets = embeddedAssets) {
+  return {
+    async fetch(request, env, ctx) {
+      const url = new URL(request.url);
 
-    if (url.pathname === "/api/health" && request.method === "GET") {
-      return jsonResponse({ ok: true, service: "qrkr" }, 200);
-    }
-
-    if (
-      url.pathname === "/api/qr" ||
-      url.pathname === "/api/qr.svg" ||
-      url.pathname === "/api/qr.png"
-    ) {
-      if (request.method === "GET") {
-        return handleGetQr(request, url, env, ctx);
+      if (request.method === "OPTIONS" && url.pathname.startsWith("/api/")) {
+        return new Response(null, { status: 204, headers: CORS_HEADERS });
       }
-      if (request.method === "POST") {
-        return handlePostQr(request, url);
-      }
-      return jsonResponse({ error: "Method not allowed" }, 405);
-    }
 
-    return env.ASSETS.fetch(request);
-  },
-};
+      if (url.pathname === "/api/health" && request.method === "GET") {
+        return jsonResponse({ ok: true, service: "qrkr" }, 200);
+      }
+
+      if (
+        url.pathname === "/api/qr" ||
+        url.pathname === "/api/qr.svg" ||
+        url.pathname === "/api/qr.png"
+      ) {
+        if (request.method === "GET") {
+          return handleGetQr(request, url, env, ctx);
+        }
+        if (request.method === "POST") {
+          return handlePostQr(request, url);
+        }
+        return jsonResponse({ error: "Method not allowed" }, 405);
+      }
+
+      if (env?.ASSETS) {
+        return env.ASSETS.fetch(request);
+      }
+
+      return serveEmbeddedAsset(request, url, assets);
+    },
+  };
+}
+
+export default createWorker();

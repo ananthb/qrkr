@@ -1,11 +1,47 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import zlib from "node:zlib";
+import * as esbuild from "esbuild";
 
 const root = path.resolve(import.meta.dirname, "..");
 const args = process.argv.slice(2);
 const watch = args.includes("--watch");
-const target = args.find((arg) => arg === "ui" || arg === "worker") ?? "all";
+const target =
+  args.find((arg) => arg === "ui" || arg === "worker" || arg === "release") ?? "all";
+
+const STATIC_ASSETS = [
+  {
+    route: "/index.html",
+    file: "public/index.html",
+    contentType: "text/html; charset=utf-8",
+    cacheControl: "no-cache",
+  },
+  {
+    route: "/styles.css",
+    file: "public/styles.css",
+    contentType: "text/css; charset=utf-8",
+    cacheControl: "public, max-age=3600",
+  },
+  {
+    route: "/favicon.svg",
+    file: "public/favicon.svg",
+    contentType: "image/svg+xml; charset=utf-8",
+    cacheControl: "public, max-age=3600",
+  },
+  {
+    route: "/elm.js",
+    file: "public/elm.js",
+    contentType: "application/javascript; charset=utf-8",
+    cacheControl: "public, max-age=3600",
+  },
+  {
+    route: "/app.js",
+    file: "public/app.js",
+    contentType: "application/javascript; charset=utf-8",
+    cacheControl: "public, max-age=3600",
+  },
+];
 
 function run(command, commandArgs) {
   return new Promise((resolve, reject) => {
@@ -24,21 +60,26 @@ function run(command, commandArgs) {
 
 async function buildUi() {
   fs.mkdirSync(path.join(root, "public"), { recursive: true });
+  fs.mkdirSync(path.join(root, "build"), { recursive: true });
   await run("npx", [
     "elm",
     "make",
     "src/Ui/Main.elm",
-    "--output=public/elm.js",
+    "--output=build/elm-ui.raw.js",
     "--optimize",
   ]);
-  await run("npx", [
-    "esbuild",
-    "js/boot.js",
-    "--bundle",
-    "--format=esm",
-    "--minify",
-    "--outfile=public/app.js",
-  ]);
+  await esbuild.build({
+    entryPoints: [path.join(root, "build/elm-ui.raw.js")],
+    minify: true,
+    outfile: path.join(root, "public/elm.js"),
+  });
+  await esbuild.build({
+    entryPoints: [path.join(root, "js/boot.js")],
+    bundle: true,
+    format: "esm",
+    minify: true,
+    outfile: path.join(root, "public/app.js"),
+  });
 }
 
 async function buildWorker() {
@@ -64,9 +105,97 @@ async function buildWorker() {
   fs.writeFileSync(outputPath, patched);
 }
 
+function buildEmbeddedAssets() {
+  fs.mkdirSync(path.join(root, "build"), { recursive: true });
+  const assets = {};
+  for (const entry of STATIC_ASSETS) {
+    assets[entry.route] = {
+      body: fs.readFileSync(path.join(root, entry.file), "utf8"),
+      contentType: entry.contentType,
+      cacheControl: entry.cacheControl,
+    };
+  }
+  fs.writeFileSync(
+    path.join(root, "build/embedded-assets.mjs"),
+    `export default ${JSON.stringify(assets)};\n`,
+  );
+}
+
+function formatSize(bytes) {
+  return `${bytes} bytes (${(bytes / 1024).toFixed(2)} KiB)`;
+}
+
+async function buildRelease() {
+  await buildUi();
+  await buildWorker();
+  buildEmbeddedAssets();
+
+  const distDir = path.join(root, "dist");
+  fs.mkdirSync(distDir, { recursive: true });
+
+  const workerDir = path.join(root, "worker");
+  const embeddedAssetsPath = path.join(root, "build/embedded-assets.mjs");
+  const workerOutPath = path.join(distDir, "worker.mjs");
+  const wasmSrcPath = path.join(root, "node_modules/@resvg/resvg-wasm/index_bg.wasm");
+  const wasmOutPath = path.join(distDir, "resvg.wasm");
+
+  await esbuild.build({
+    entryPoints: [path.join(workerDir, "index.js")],
+    bundle: true,
+    format: "esm",
+    minify: true,
+    conditions: ["workerd"],
+    outfile: workerOutPath,
+    plugins: [
+      {
+        name: "qrkr-release",
+        setup(pluginBuild) {
+          pluginBuild.onResolve({ filter: /^\.\/assets\.js$/ }, (resolveArgs) => {
+            if (path.resolve(resolveArgs.resolveDir) === workerDir) {
+              return { path: embeddedAssetsPath };
+            }
+            return null;
+          });
+          pluginBuild.onResolve({ filter: /^@resvg\/resvg-wasm\/index_bg\.wasm$/ }, () => ({
+            path: "./resvg.wasm",
+            external: true,
+          }));
+        },
+      },
+    ],
+  });
+
+  fs.copyFileSync(wasmSrcPath, wasmOutPath);
+
+  const workerBuf = fs.readFileSync(workerOutPath);
+  const workerCode = workerBuf.toString("utf8");
+  if (/["']node:/.test(workerCode)) {
+    throw new Error("dist/worker.mjs unexpectedly contains a node: import");
+  }
+  if (!/from\s*["']\.\/resvg\.wasm["']/.test(workerCode)) {
+    throw new Error("dist/worker.mjs does not import ./resvg.wasm");
+  }
+
+  const wasmBuf = fs.readFileSync(wasmOutPath);
+  const workerGzip = zlib.gzipSync(workerBuf, { level: 9 }).length;
+  const wasmGzip = zlib.gzipSync(wasmBuf, { level: 9 }).length;
+  const totalRaw = workerBuf.length + wasmBuf.length;
+  const totalGzip = workerGzip + wasmGzip;
+
+  console.log(`dist/worker.mjs: ${formatSize(workerBuf.length)}, gzip ${formatSize(workerGzip)}`);
+  console.log(`dist/resvg.wasm: ${formatSize(wasmBuf.length)}, gzip ${formatSize(wasmGzip)}`);
+  console.log(`release total:   ${formatSize(totalRaw)}, gzip ${formatSize(totalGzip)}`);
+}
+
 async function build() {
+  if (target === "release") {
+    await buildRelease();
+    return;
+  }
+
   if (target === "ui" || target === "all") await buildUi();
   if (target === "worker" || target === "all") await buildWorker();
+  if (target === "all") buildEmbeddedAssets();
 
   for (const file of ["public/elm.js", "public/app.js", "build/elm-worker.mjs"]) {
     if (target !== "all" && !file.includes(target === "ui" ? "public/" : "elm-worker")) continue;
