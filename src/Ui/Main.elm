@@ -641,16 +641,14 @@ viewFooter : Html Msg
 viewFooter =
     Html.footer [ Attr.class "site-footer" ]
         [ Html.p [ Attr.class "footer-note" ]
-            [ Html.text "QR codes are generated locally in your browser without tracking"
-            , Html.span [ Attr.class "footer-sep", Attr.attribute "aria-hidden" "true" ] [ Html.text "|" ]
-            , Html.text "Brought to you by "
+            [ Html.text "Brought to you by "
             , Html.a
                 [ Attr.href "https://calculon.tech"
                 , Attr.target "_blank"
                 , Attr.rel "noopener noreferrer"
                 ]
                 [ Html.text "Calculon Tech" ]
-            , Html.span [ Attr.class "footer-sep", Attr.attribute "aria-hidden" "true" ] [ Html.text "|" ]
+            , Html.span [ Attr.class "footer-sep", Attr.attribute "aria-hidden" "true" ] [ Html.text " | " ]
             , Html.a
                 [ Attr.href "https://github.com/ananthb/qrkr"
                 , Attr.target "_blank"
