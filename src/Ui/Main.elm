@@ -637,25 +637,23 @@ view model =
 viewFooter : Html Msg
 viewFooter =
     Html.footer [ Attr.class "site-footer" ]
-        [ Html.ul [ Attr.class "footer-links" ]
-            [ Html.li []
-                [ Html.a
-                    [ Attr.href "https://github.com/ananthb/qrkr"
-                    , Attr.target "_blank"
-                    , Attr.rel "noopener noreferrer"
-                    ]
-                    [ Html.text "Source (AGPL-3.0)" ]
-                ]
-            ]
-        , Html.p [ Attr.class "footer-note" ]
-            [ Html.text "QR codes are generated locally in your browser without tracking. Brought to you by "
+        [ Html.p [ Attr.class "footer-note" ]
+            [ Html.text "QR codes are generated locally in your browser without tracking"
+            , Html.span [ Attr.class "footer-sep", Attr.attribute "aria-hidden" "true" ] [ Html.text "|" ]
+            , Html.text "Brought to you by "
             , Html.a
                 [ Attr.href "https://calculon.tech"
                 , Attr.target "_blank"
                 , Attr.rel "noopener noreferrer"
                 ]
                 [ Html.text "Calculon Tech" ]
-            , Html.text "."
+            , Html.span [ Attr.class "footer-sep", Attr.attribute "aria-hidden" "true" ] [ Html.text "|" ]
+            , Html.a
+                [ Attr.href "https://github.com/ananthb/qrkr"
+                , Attr.target "_blank"
+                , Attr.rel "noopener noreferrer"
+                ]
+                [ Html.text "Source (AGPL-3.0)" ]
             ]
         ]
 

@@ -614,48 +614,38 @@ a:focus-visible {
 
 /* Footer */
 .site-footer {
-  margin-top: 2.5rem;
-  padding-top: 1.5rem;
+  margin-top: 2rem;
+  padding-top: 1.25rem;
   border-top: 1px solid var(--border);
   text-align: center;
   color: var(--text-muted);
 }
 
-.footer-links {
-  list-style: none;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.5rem 1.25rem;
-  margin: 0 0 0.6rem;
-  padding: 0;
-  font-size: 0.85rem;
+.footer-note {
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 1.6;
 }
 
-.footer-links a,
+.footer-sep {
+  margin-inline: 0.5rem;
+  opacity: 0.5;
+}
+
 .footer-note a {
   color: var(--text-muted);
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }
 
-.footer-links a:hover,
 .footer-note a:hover {
   color: var(--text);
 }
 
-.footer-links a:focus-visible,
 .footer-note a:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
   border-radius: 0.2rem;
-}
-
-.footer-note {
-  max-width: 64ch;
-  margin: 0 auto;
-  font-size: 0.8rem;
-  line-height: 1.6;
 }
 
 /* Responsive */
