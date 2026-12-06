@@ -4,10 +4,8 @@ try {
 } catch {}
 
 const app = Elm.Ui.Main.init({
-  node: document.getElementById("root"),
   flags: {
     origin: window.location.origin,
-    search: window.location.search,
     saved,
   },
 });

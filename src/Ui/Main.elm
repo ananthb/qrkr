@@ -1,6 +1,7 @@
 port module Ui.Main exposing (main)
 
 import Browser
+import Browser.Navigation as Nav
 import Dict exposing (Dict)
 import Html exposing (Html)
 import Html.Attributes as Attr
@@ -41,7 +42,9 @@ type CopiedKind
 
 
 type alias Model =
-    { origin : String
+    { key : Nav.Key
+    , origin : String
+    , currentUrl : String
     , content : Content.Content
     , design : Design.Design
     , activeTab : DesignTab
@@ -52,7 +55,8 @@ type alias Model =
 
 
 type Msg
-    = SelectKind Content.ContentKind
+    = UrlRequested Browser.UrlRequest
+    | UrlChanged Url.Url
     | FieldChanged String String
     | FieldToggled String Bool
     | SelectTab DesignTab
@@ -85,7 +89,6 @@ type Msg
     | FrameTextChanged String
     | FrameColorChanged String
     | FrameTextColorChanged String
-    | ResetAll
     | DownloadPng { svg : String, width : Int, height : Int }
     | CopySvg String
     | CopyApiUrl String Bool
@@ -93,11 +96,13 @@ type Msg
 
 main : Program Decode.Value Model Msg
 main =
-    Browser.element
+    Browser.application
         { init = init
         , update = update
         , subscriptions = subscriptions
         , view = view
+        , onUrlRequest = UrlRequested
+        , onUrlChange = UrlChanged
         }
 
 
@@ -107,7 +112,6 @@ main =
 
 type alias Flags =
     { origin : String
-    , search : String
     , saved : Maybe SavedSettings
     }
 
@@ -125,50 +129,32 @@ defaultContent =
     }
 
 
-init : Decode.Value -> ( Model, Cmd Msg )
-init rawFlags =
+init : Decode.Value -> Url.Url -> Nav.Key -> ( Model, Cmd Msg )
+init rawFlags url key =
     let
         flags =
             Decode.decodeValue flagsDecoder rawFlags
-                |> Result.withDefault { origin = "", search = "", saved = Nothing }
+                |> Result.withDefault { origin = "", saved = Nothing }
 
-        savedContent =
-            flags.saved
-                |> Maybe.map .content
-                |> Maybe.withDefault defaultContent
-
-        savedDesign =
-            flags.saved
-                |> Maybe.map .design
-                |> Maybe.withDefault Design.default
-
-        queryPairs =
-            parseQueryDict flags.search
-
-        content =
-            applyQueryContent queryPairs savedContent
-
-        design =
-            if hasDesignQueryParams queryPairs then
-                Design.fromQuery flags.search
-                    |> Result.withDefault savedDesign
-
-            else
-                savedDesign
-
-        ( logoName, logoUrlInput ) =
-            case design.logo of
-                Just logoVal ->
-                    if String.startsWith "https://" (String.toLower logoVal) then
-                        ( Nothing, logoVal )
-
-                    else
-                        ( Just "Uploaded image", "" )
+        ( content, design ) =
+            case parseRoute url of
+                Just routeState ->
+                    routeState
 
                 Nothing ->
-                    ( Nothing, "" )
+                    case flags.saved of
+                        Just saved ->
+                            ( saved.content, saved.design )
+
+                        Nothing ->
+                            ( defaultContent, Design.default )
+
+        ( logoName, logoUrlInput ) =
+            logoUiState design
     in
-    ( { origin = flags.origin
+    ( { key = key
+      , origin = flags.origin
+      , currentUrl = urlPathAndQuery url
       , content = content
       , design = design
       , activeTab = StyleTab
@@ -180,11 +166,24 @@ init rawFlags =
     )
 
 
+logoUiState : Design.Design -> ( Maybe String, String )
+logoUiState design =
+    case design.logo of
+        Just logoVal ->
+            if String.startsWith "https://" (String.toLower logoVal) then
+                ( Nothing, logoVal )
+
+            else
+                ( Just "Uploaded image", "" )
+
+        Nothing ->
+            ( Nothing, "" )
+
+
 flagsDecoder : Decode.Decoder Flags
 flagsDecoder =
-    Decode.map3 Flags
+    Decode.map2 Flags
         (Decode.oneOf [ Decode.field "origin" Decode.string, Decode.succeed "" ])
-        (Decode.oneOf [ Decode.field "search" Decode.string, Decode.succeed "" ])
         (Decode.oneOf [ Decode.field "saved" (Decode.nullable savedSettingsDecoder), Decode.succeed Nothing ])
 
 
@@ -215,6 +214,177 @@ encodeSettings model =
           )
         , ( "design", Design.designEncoder model.design )
         ]
+
+
+urlPathAndQuery : Url.Url -> String
+urlPathAndQuery url =
+    let
+        path =
+            if url.path == "" then
+                "/"
+
+            else
+                url.path
+    in
+    case url.query of
+        Just query ->
+            if String.trim query == "" then
+                path
+
+            else
+                path ++ "?" ++ query
+
+        Nothing ->
+            path
+
+
+isRootUrl : Url.Url -> Bool
+isRootUrl url =
+    let
+        segments =
+            url.path
+                |> String.split "/"
+                |> List.filter ((/=) "")
+
+        hasQuery =
+            url.query
+                |> Maybe.map (String.trim >> (/=) "")
+                |> Maybe.withDefault False
+    in
+    List.isEmpty segments && not hasQuery
+
+
+parseRoute : Url.Url -> Maybe ( Content.Content, Design.Design )
+parseRoute url =
+    if isRootUrl url then
+        Nothing
+
+    else
+        let
+            segments =
+                url.path
+                    |> String.split "/"
+                    |> List.filter ((/=) "")
+
+            kind =
+                List.head segments
+                    |> Maybe.andThen Content.kindFromString
+                    |> Maybe.withDefault Content.Url
+
+            rawQuery =
+                Maybe.withDefault "" url.query
+
+            queryPairs =
+                parseQueryDict rawQuery
+
+            prefixedFields =
+                Dict.foldl
+                    (\k v acc ->
+                        if String.startsWith "c_" k && String.length k > 2 then
+                            Dict.insert (String.dropLeft 2 k) v acc
+
+                        else
+                            acc
+                    )
+                    Dict.empty
+                    queryPairs
+
+            content =
+                if not (Dict.isEmpty prefixedFields) then
+                    { kind = kind, fields = prefixedFields }
+
+                else if List.isEmpty segments then
+                    applyQueryContent queryPairs defaultContent
+
+                else if kind == Content.Url then
+                    defaultContent
+
+                else
+                    { kind = kind, fields = Dict.empty }
+
+            design =
+                Design.fromQuery rawQuery
+                    |> Result.withDefault Design.default
+        in
+        Just ( content, design )
+
+
+designQueryForUrl : Design.Design -> String
+designQueryForUrl design =
+    let
+        urlDesign =
+            case design.logo of
+                Just logoVal ->
+                    if String.startsWith "data:" (String.toLower logoVal) then
+                        { design | logo = Nothing, logoAspect = Design.default.logoAspect }
+
+                    else
+                        design
+
+                Nothing ->
+                    design
+    in
+    Design.toQuery urlDesign
+
+
+modelToUrl : Content.Content -> Design.Design -> String
+modelToUrl content design =
+    let
+        designQuery =
+            designQueryForUrl design
+
+        urlFieldVal =
+            Dict.get "url" content.fields |> Maybe.withDefault ""
+
+        isCleanRoot =
+            content.kind
+                == Content.Url
+                && designQuery
+                == ""
+                && (urlFieldVal == "https://example.com" || urlFieldVal == "")
+    in
+    if isCleanRoot then
+        "/"
+
+    else
+        let
+            contentParams =
+                Content.fieldsFor content.kind
+                    |> List.filterMap
+                        (\( key, _ ) ->
+                            case Dict.get key content.fields of
+                                Just value ->
+                                    if value == "" then
+                                        Nothing
+
+                                    else if content.kind == Content.Wifi && key == "hidden" && value == "false" then
+                                        Nothing
+
+                                    else if content.kind == Content.Wifi && key == "encryption" && value == "WPA" then
+                                        Nothing
+
+                                    else
+                                        Just ("c_" ++ Url.percentEncode key ++ "=" ++ Url.percentEncode value)
+
+                                Nothing ->
+                                    Nothing
+                        )
+
+            queryParts =
+                if designQuery == "" then
+                    contentParams
+
+                else
+                    contentParams ++ [ designQuery ]
+
+            path =
+                "/" ++ Content.kindToString content.kind
+        in
+        if List.isEmpty queryParts then
+            path
+
+        else
+            path ++ "?" ++ String.join "&" queryParts
 
 
 parseQueryDict : String -> Dict String String
@@ -281,46 +451,51 @@ applyQueryContent query baseContent =
             baseContent
 
 
-hasDesignQueryParams : Dict String String -> Bool
-hasDesignQueryParams query =
-    List.any (\key -> Dict.member key query)
-        [ "size"
-        , "ecc"
-        , "margin"
-        , "body"
-        , "eyeFrame"
-        , "eyeBall"
-        , "fg"
-        , "fg2"
-        , "gradient"
-        , "gradientAngle"
-        , "eyeFrameColor"
-        , "eyeBallColor"
-        , "bg"
-        , "transparent"
-        , "logo"
-        , "logoSize"
-        , "logoMargin"
-        , "logoShape"
-        , "logoBg"
-        , "logoExcavate"
-        , "logoAspect"
-        , "frame"
-        , "frameText"
-        , "frameColor"
-        , "frameTextColor"
-        ]
-
-
 
 -- UPDATE
+
+
+resetModel : Model -> ( Model, Cmd Msg )
+resetModel model =
+    let
+        nextModel =
+            { model
+                | currentUrl = "/"
+                , content = defaultContent
+                , design = Design.default
+                , activeTab = StyleTab
+                , logoName = Nothing
+                , logoUrlInput = ""
+                , copied = Nothing
+            }
+    in
+    ( nextModel, saveSettings (encodeSettings nextModel) )
 
 
 update : Msg -> Model -> ( Model, Cmd Msg )
 update msg model =
     let
         persist nextModel =
-            ( { nextModel | copied = Nothing }, saveSettings (encodeSettings nextModel) )
+            let
+                nextUrl =
+                    modelToUrl nextModel.content nextModel.design
+
+                syncedModel =
+                    { nextModel | copied = Nothing, currentUrl = nextUrl }
+
+                urlCmd =
+                    if nextUrl /= model.currentUrl then
+                        Nav.replaceUrl syncedModel.key nextUrl
+
+                    else
+                        Cmd.none
+            in
+            ( syncedModel
+            , Cmd.batch
+                [ saveSettings (encodeSettings syncedModel)
+                , urlCmd
+                ]
+            )
 
         updateDesign fn =
             persist { model | design = fn model.design }
@@ -336,12 +511,39 @@ update msg model =
             persist { model | content = nextContent }
     in
     case msg of
-        SelectKind kind ->
-            let
-                content =
-                    model.content
-            in
-            persist { model | content = { content | kind = kind } }
+        UrlRequested urlRequest ->
+            case urlRequest of
+                Browser.Internal url ->
+                    if isRootUrl url && urlPathAndQuery url == model.currentUrl then
+                        resetModel model
+
+                    else
+                        ( model, Nav.pushUrl model.key (Url.toString url) )
+
+                Browser.External href ->
+                    ( model, Nav.load href )
+
+        UrlChanged url ->
+            case parseRoute url of
+                Nothing ->
+                    resetModel model
+
+                Just ( content, design ) ->
+                    let
+                        ( logoName, logoUrlInput ) =
+                            logoUiState design
+
+                        nextModel =
+                            { model
+                                | currentUrl = urlPathAndQuery url
+                                , content = content
+                                , design = design
+                                , logoName = logoName
+                                , logoUrlInput = logoUrlInput
+                                , copied = Nothing
+                            }
+                    in
+                    ( nextModel, saveSettings (encodeSettings nextModel) )
 
         FieldChanged key value ->
             updateField key value
@@ -562,17 +764,6 @@ update msg model =
         FrameTextColorChanged color ->
             updateDesign (\d -> { d | frameTextColor = color })
 
-        ResetAll ->
-            persist
-                { model
-                    | content = defaultContent
-                    , design = Design.default
-                    , activeTab = StyleTab
-                    , logoName = Nothing
-                    , logoUrlInput = ""
-                    , copied = Nothing
-                }
-
         DownloadPng rendered ->
             ( model
             , downloadPng
@@ -618,23 +809,45 @@ subscriptions _ =
 -- VIEW
 
 
-view : Model -> Html Msg
+pageTitle : Content.ContentKind -> String
+pageTitle kind =
+    case kind of
+        Content.Url ->
+            "qrkr — QR code generator"
+
+        _ ->
+            let
+                label =
+                    allKinds
+                        |> List.filter (\( k, _ ) -> k == kind)
+                        |> List.head
+                        |> Maybe.map Tuple.second
+                        |> Maybe.withDefault "QR"
+            in
+            "qrkr — " ++ label ++ " QR code"
+
+
+view : Model -> Browser.Document Msg
 view model =
     let
         payloadResult =
             Content.payload model.content
     in
-    Html.div [ Attr.class "page" ]
-        [ viewHeader
-        , Html.main_ [ Attr.class "workspace" ]
-            [ Html.div [ Attr.class "controls-column" ]
-                [ viewContentSection model.content payloadResult
-                , viewDesignSection model
+    { title = pageTitle model.content.kind
+    , body =
+        [ Html.div [ Attr.class "page" ]
+            [ viewHeader
+            , Html.main_ [ Attr.class "workspace" ]
+                [ Html.div [ Attr.class "controls-column" ]
+                    [ viewContentSection model.content model.design payloadResult
+                    , viewDesignSection model
+                    ]
+                , viewPreviewPanel model payloadResult
                 ]
-            , viewPreviewPanel model payloadResult
+            , viewFooter
             ]
-        , viewFooter
         ]
+    }
 
 
 viewFooter : Html Msg
@@ -662,14 +875,23 @@ viewFooter =
 viewHeader : Html Msg
 viewHeader =
     Html.header [ Attr.class "app-header" ]
-        [ Html.div [ Attr.class "brand" ]
-            [ Html.h1 [] [ Html.text "qrkr" ]
-            , Html.p [ Attr.class "tagline" ] [ Html.text "QR codes, without the tracking." ]
+        [ Html.a [ Attr.href "/", Attr.class "brand-link" ]
+            [ Html.img
+                [ Attr.src "/favicon.svg"
+                , Attr.alt ""
+                , Attr.class "brand-logo"
+                , Attr.width 36
+                , Attr.height 36
+                ]
+                []
+            , Html.div [ Attr.class "brand" ]
+                [ Html.h1 [] [ Html.text "qrkr" ]
+                , Html.p [ Attr.class "tagline" ] [ Html.text "QR codes, without the tracking." ]
+                ]
             ]
-        , Html.button
-            [ Attr.type_ "button"
+        , Html.a
+            [ Attr.href "/"
             , Attr.class "btn btn-ghost"
-            , Events.onClick ResetAll
             ]
             [ Html.text "Reset" ]
         ]
@@ -696,12 +918,16 @@ allKinds =
     ]
 
 
-viewContentSection : Content.Content -> Result String String -> Html Msg
-viewContentSection content payloadResult =
+viewContentSection : Content.Content -> Design.Design -> Result String String -> Html Msg
+viewContentSection content design payloadResult =
+    let
+        designQuery =
+            designQueryForUrl design
+    in
     Html.section [ Attr.class "card" ]
         [ Html.h2 [ Attr.class "section-title" ] [ Html.text "Content" ]
         , Html.div [ Attr.class "kind-pills", Attr.attribute "role" "tablist", Attr.attribute "aria-label" "Content type" ]
-            (List.map (viewKindPill content.kind) allKinds)
+            (List.map (viewKindPill content.kind designQuery) allKinds)
         , Html.div [ Attr.class "field-grid" ]
             (List.map (viewContentField content.kind content.fields) (Content.fieldsFor content.kind))
         , case payloadResult of
@@ -714,14 +940,25 @@ viewContentSection content payloadResult =
         ]
 
 
-viewKindPill : Content.ContentKind -> ( Content.ContentKind, String ) -> Html Msg
-viewKindPill activeKind ( kind, label ) =
+viewKindPill : Content.ContentKind -> String -> ( Content.ContentKind, String ) -> Html Msg
+viewKindPill activeKind designQuery ( kind, label ) =
     let
         isActive =
             activeKind == kind
+
+        href =
+            let
+                path =
+                    "/" ++ Content.kindToString kind
+            in
+            if designQuery == "" then
+                path
+
+            else
+                path ++ "?" ++ designQuery
     in
-    Html.button
-        [ Attr.type_ "button"
+    Html.a
+        [ Attr.href href
         , Attr.classList [ ( "pill", True ), ( "is-active", isActive ) ]
         , Attr.attribute "role" "tab"
         , Attr.attribute "aria-selected"
@@ -731,7 +968,6 @@ viewKindPill activeKind ( kind, label ) =
              else
                 "false"
             )
-        , Events.onClick (SelectKind kind)
         ]
         [ Html.text label ]
 
