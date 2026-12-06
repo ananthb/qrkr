@@ -886,7 +886,7 @@ viewHeader =
                 []
             , Html.div [ Attr.class "brand" ]
                 [ Html.h1 [] [ Html.text "qrkr" ]
-                , Html.p [ Attr.class "tagline" ] [ Html.text "QR codes, without the tracking." ]
+                , Html.p [ Attr.class "tagline" ] [ Html.text "QR codes." ]
                 ]
             ]
         , Html.a

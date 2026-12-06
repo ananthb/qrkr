@@ -1,7 +1,7 @@
 {
   "name": "qrkr — QR code generator",
   "short_name": "qrkr",
-  "description": "Customizable QR code generator with SVG and PNG API, without the tracking.",
+  "description": "Customizable QR code generator with SVG and PNG API.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#111113",
