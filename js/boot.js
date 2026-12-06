@@ -1,12 +1,7 @@
 let saved = null;
 try {
-  const raw = localStorage.getItem("qrkr");
-  if (raw) {
-    saved = JSON.parse(raw);
-  }
-} catch {
-  saved = null;
-}
+  saved = JSON.parse(localStorage.getItem("qrkr") || "null");
+} catch {}
 
 const app = Elm.Ui.Main.init({
   node: document.getElementById("root"),
@@ -28,70 +23,65 @@ app.ports.saveSettings.subscribe((value) => {
 });
 
 app.ports.fileSelected.subscribe((selection) => {
-  const files = selection?.files ?? selection;
-  const file = files?.[0];
+  const file = (selection?.files ?? selection)?.[0];
   if (!file) return;
 
   const reader = new FileReader();
-  reader.addEventListener("load", () => {
+  reader.onload = async () => {
     const dataUri = reader.result;
     if (typeof dataUri !== "string") return;
 
     const image = new Image();
-    image.addEventListener("load", () => {
-      app.ports.logoLoaded.send({
-        name: file.name,
-        dataUri,
-        width: image.naturalWidth,
-        height: image.naturalHeight,
-      });
-    });
     image.src = dataUri;
-  });
+    try {
+      await image.decode();
+    } catch {
+      return;
+    }
+
+    app.ports.logoLoaded.send({
+      name: file.name,
+      dataUri,
+      width: image.naturalWidth,
+      height: image.naturalHeight,
+    });
+  };
   reader.readAsDataURL(file);
 
   try {
-    if (selection && "value" in selection) {
-      selection.value = "";
-    }
+    if (selection && "value" in selection) selection.value = "";
   } catch {}
 });
 
-app.ports.downloadPng.subscribe(({ svg, width, height, filename }) => {
-  const svgBlob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
-  const svgUrl = URL.createObjectURL(svgBlob);
-  const image = new Image();
+app.ports.downloadPng.subscribe(async ({ svg, width, height, filename }) => {
+  const svgUrl = URL.createObjectURL(
+    new Blob([svg], { type: "image/svg+xml;charset=utf-8" }),
+  );
+  try {
+    const image = new Image();
+    image.src = svgUrl;
+    await image.decode();
 
-  image.addEventListener("load", () => {
     const canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;
     const ctx = canvas.getContext("2d");
-
-    if (!ctx) {
-      URL.revokeObjectURL(svgUrl);
-      return;
-    }
-
+    if (!ctx) return;
     ctx.drawImage(image, 0, 0, width, height);
-    canvas.toBlob((blob) => {
-      URL.revokeObjectURL(svgUrl);
-      if (!blob) return;
 
-      const pngUrl = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = pngUrl;
-      link.download = filename || "qrkr.png";
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(pngUrl), 1000);
-    }, "image/png");
-  });
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+    if (!blob) return;
 
-  image.addEventListener("error", () => {
+    const pngUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = pngUrl;
+    link.download = filename || "qrkr.png";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(pngUrl), 1000);
+  } catch {
+  } finally {
     URL.revokeObjectURL(svgUrl);
-  });
-
-  image.src = svgUrl;
+  }
 });
