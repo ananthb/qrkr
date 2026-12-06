@@ -1,0 +1,33 @@
+{
+  "name": "qrkr",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "imports": {
+    "#resvg-wasm": {
+      "workerd": "./worker/resvg-wasm.workerd.js",
+      "default": "./worker/resvg-wasm.node.js"
+    }
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "build:ui": "node scripts/build.mjs ui",
+    "build:worker": "node scripts/build.mjs worker",
+    "dev": "node scripts/build.mjs --watch",
+    "test": "node scripts/gen-fixtures.mjs && elm-test && node scripts/build.mjs && node scripts/smoke.mjs",
+    "format": "elm-format --yes src tests",
+    "deploy": "npm run build && wrangler deploy"
+  },
+  "devDependencies": {
+    "elm": "0.19.2-0",
+    "elm-format": "0.8.8",
+    "elm-test": "0.19.2-1",
+    "esbuild": "^0.25.0",
+    "qrcode-generator": "2.0.4",
+    "wrangler": "^4.0.0"
+  },
+  "dependencies": {
+    "@resvg/resvg-wasm": "^2.6.2"
+  }
+}

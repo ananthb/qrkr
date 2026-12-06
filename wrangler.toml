@@ -1,0 +1,19 @@
+name = "qrkr"
+main = "worker/index.js"
+compatibility_date = "2026-01-01"
+keep_vars = true
+
+[build]
+command = "node scripts/build.mjs worker"
+
+[assets]
+directory = "./public"
+
+[[rules]]
+type = "CompiledWasm"
+globs = ["**/*.wasm"]
+fallthrough = true
+
+[observability.logs]
+enabled = true
+invocation_logs = true

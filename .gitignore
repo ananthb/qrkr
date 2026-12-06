@@ -1,0 +1,9 @@
+node_modules/
+dist/
+build/
+elm-stuff/
+.wrangler/
+.DS_Store
+*.log
+public/app.js
+public/elm.js
