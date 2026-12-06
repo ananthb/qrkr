@@ -85,7 +85,7 @@ type Msg
     | FrameTextChanged String
     | FrameColorChanged String
     | FrameTextColorChanged String
-    | ResetDesign
+    | ResetAll
     | DownloadPng { svg : String, width : Int, height : Int }
     | CopySvg String
     | CopyApiUrl String Bool
@@ -562,12 +562,15 @@ update msg model =
         FrameTextColorChanged color ->
             updateDesign (\d -> { d | frameTextColor = color })
 
-        ResetDesign ->
+        ResetAll ->
             persist
                 { model
-                    | design = Design.default
+                    | content = defaultContent
+                    , design = Design.default
+                    , activeTab = StyleTab
                     , logoName = Nothing
                     , logoUrlInput = ""
+                    , copied = Nothing
                 }
 
         DownloadPng rendered ->
@@ -668,9 +671,9 @@ viewHeader =
         , Html.button
             [ Attr.type_ "button"
             , Attr.class "btn btn-ghost"
-            , Events.onClick ResetDesign
+            , Events.onClick ResetAll
             ]
-            [ Html.text "Reset design" ]
+            [ Html.text "Reset" ]
         ]
 
 
